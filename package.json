@@ -1,0 +1,45 @@
+{
+  "name": "@on7s/cli",
+  "version": "0.1.2",
+  "private": false,
+  "description": "Read-only inventory and change detection for the AI agents in your organization.",
+  "type": "module",
+  "bin": {
+    "on7s": "src/cli.js"
+  },
+  "scripts": {
+    "scan": "node src/cli.js scan"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "src/",
+    "action.yml",
+    "readme.md",
+    "LICENSE"
+  ],
+  "license": "Apache-2.0",
+  "keywords": [
+    "ai-agents",
+    "security",
+    "inventory",
+    "github",
+    "anthropic",
+    "openai",
+    "slack"
+  ],
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "author": "On7s <tech@on7s.com>",
+  "homepage": "https://github.com/On7s-com/on7s-cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/On7s-com/on7s-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/On7s-com/on7s-cli/issues",
+    "email": "tech@on7s.com"
+  }
+}

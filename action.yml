@@ -1,0 +1,142 @@
+name: "On7s AI Agent Inventory"
+description: "Read-only scanner for your organization's AI-agent footprint across GitHub, Anthropic, OpenAI, Slack, n8n, and AWS."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  registry-dir:
+    description: "Directory where snapshots, events, agents.json, and reports are stored"
+    required: false
+    default: "registry"
+  anthropic-admin-key:
+    description: "Anthropic Admin API key (sk-ant-admin...)"
+    required: false
+  github-token:
+    description: "GitHub token with read access to org/repos/actions"
+    required: false
+  github-owner:
+    description: "GitHub organization or user login to scan"
+    required: false
+  slack-token:
+    description: "Slack Bot/Admin token with users:read (optional admin.apps:read)"
+    required: false
+  openai-admin-key:
+    description: "OpenAI Organization Admin API key"
+    required: false
+  n8n-url:
+    description: "Address of your n8n, such as https://n8n.example.com"
+    required: false
+  n8n-api-key:
+    description: "n8n API key with only the workflow:list scope"
+    required: false
+  aws-regions:
+    description: "AWS regions to scan, such as us-east-1,eu-west-1. The AWS keys come from the environment, for example from aws-actions/configure-aws-credentials"
+    required: false
+  webhook-url:
+    description: "Slack-compatible webhook URL for drift and high/critical finding alerts"
+    required: false
+  fail-on-findings:
+    description: "Exit with code 1 if any standing findings are detected"
+    required: false
+    default: "false"
+  fail-on-changes:
+    description: "Exit with code 1 if any drift events are detected"
+    required: false
+    default: "false"
+
+outputs:
+  changed:
+    description: "Whether any change events were recorded"
+    value: ${{ steps.run.outputs.changed }}
+  events-count:
+    description: "Number of events recorded in this scan"
+    value: ${{ steps.run.outputs.events_count }}
+  findings-count:
+    description: "Number of standing findings"
+    value: ${{ steps.run.outputs.findings_count }}
+  incomplete:
+    description: "Whether a configured source could not be scanned"
+    value: ${{ steps.run.outputs.incomplete }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Install On7s dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+    - name: Run On7s scan
+      id: run
+      shell: bash
+      env:
+        ANTHROPIC_ADMIN_KEY: ${{ inputs.anthropic-admin-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ON7S_GITHUB_OWNER: ${{ inputs.github-owner }}
+        OPENAI_ADMIN_KEY: ${{ inputs.openai-admin-key }}
+        SLACK_TOKEN: ${{ inputs.slack-token }}
+        N8N_URL: ${{ inputs.n8n-url }}
+        N8N_API_KEY: ${{ inputs.n8n-api-key }}
+        ON7S_AWS_REGIONS: ${{ inputs.aws-regions }}
+        ON7S_WEBHOOK_URL: ${{ inputs.webhook-url }}
+        REGISTRY_DIR: ${{ inputs.registry-dir }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        FAIL_ON_CHANGES: ${{ inputs.fail-on-changes }}
+      run: |
+        ARGS=("$REGISTRY_DIR" "--format" "json")
+        if [ "$FAIL_ON_FINDINGS" = "true" ]; then
+          ARGS+=("--fail-on-findings")
+        fi
+        if [ "$FAIL_ON_CHANGES" = "true" ]; then
+          ARGS+=("--fail-on-changes")
+        fi
+        set +e
+        OUT=$(node "${{ github.action_path }}/src/cli.js" scan "${ARGS[@]}")
+        CODE=$?
+        set -e
+        echo "$OUT"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$REGISTRY_DIR/report.md" ]; then
+          node -e '
+            const fs = require("fs");
+            const md = fs.readFileSync(process.argv[1], "utf8");
+            const collapse = /^(Not seen \/ blind spots|Medium agents|Unknown-risk agents|Low-risk agents)\b/;
+            const lines = md.split("\n");
+            const out = [];
+            let open = false;
+            for (const line of lines) {
+              if ((/^#{2,3} /.test(line) || /^Not agents:/.test(line)) && open) { out.push("", "</details>", ""); open = false; }
+              const m = /^### (.+)$/.exec(line);
+              if (m && collapse.test(m[1])) {
+                out.push(`<details><summary>${m[1]}</summary>`, "");
+                open = true;
+              } else {
+                out.push(line);
+              }
+            }
+            if (open) out.push("", "</details>", "");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+          ' "$REGISTRY_DIR/report.md"
+        fi
+        if [ -n "$OUT" ]; then
+          CHANGED=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(Boolean(d.changed))")
+          EVENTS=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.events.length)")
+          FINDINGS=$(echo "$OUT" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.findings.length)")
+          echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
+          echo "events_count=$EVENTS" >> "$GITHUB_OUTPUT"
+          echo "findings_count=$FINDINGS" >> "$GITHUB_OUTPUT"
+        fi
+        # Exit code 3: some sources failed, the rest were scanned and written. Warn instead of
+        # failing, so later steps can still commit what was collected.
+        if [ "$CODE" = "3" ]; then
+          echo "incomplete=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::On7s could not scan every configured source. See the log and report.md."
+          exit 0
+        fi
+        echo "incomplete=false" >> "$GITHUB_OUTPUT"
+        exit $CODE
