@@ -15,7 +15,7 @@ Requires Node.js 20 or newer:
 
 ```bash
 npm ci --ignore-scripts
-find src -name '*.js' -exec node --check {} +
+for f in $(find src -name '*.js' | sort); do node --check "$f"; done
 ```
 
 ## License
