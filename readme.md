@@ -306,7 +306,7 @@ Keep `registry/` in a **private** repository. It may include key names, workspac
 
 ## Contributing
 
-Bug reports, false-positive fixes, new collectors, and doc improvements are welcome—open an [issue](https://github.com/On7s-com/on7s-cli/issues) or submit a pull request. Contributions are licensed under Apache-2.0.
+Bug reports, false-positive fixes, new collectors, and doc improvements are welcome—open an [issue](https://github.com/On7s-com/on7s-cli/issues) or submit a pull request. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines. Contributions are licensed under Apache-2.0.
 
 ## License
 
@@ -314,4 +314,4 @@ Licensed under the [Apache License 2.0](LICENSE).
 
 ## Feedback & security
 
-Website: [on7s.com](https://on7s.com) · Feedback, bugs, or private security reports: `tech@on7s.com`.
+Website: [on7s.com](https://on7s.com) · Feedback & bugs: `tech@on7s.com` · Private security reports: see [`SECURITY.md`](SECURITY.md).
